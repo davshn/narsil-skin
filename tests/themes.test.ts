@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { colorsOf } from '../hooks/look'
 import { lookOf, withoutOurs } from '../hooks/register'
 import { CALM, SCENES } from '../hooks/scenes'
-import { SCENE_MAX, THEMES, parseUserTheme, tile } from '../hooks/themes'
+import { SCENE_MAX, THEMES, parseUserTheme, sceneTaken, tile } from '../hooks/themes'
 import { HOME, MINE, PANE, begin, run, scene, win, world } from './world'
 
 const OWN = { id: 'my-dusk', name: 'My Dusk', tagline: 't', bg: '#112233', text: '#eeeeee', accent: '#ff8800' }
@@ -227,4 +227,52 @@ test('on Windows the old extension is found in the Claude-Data folder, and a sha
   expect(runs[0]!.slice(0, 3)).toEqual(['cmd', '/c', 'del'])
   expect(runs[0]).toContain(win(slot, 'theme.js'))
   expect(runs.flat()).not.toContain('rmdir')
+})
+
+test('a scene holding a script, an event handler or a character reference is refused', () => {
+  for (const bad of ['<script>alert(1)</script>', '<rect onload="alert(1)"/>', '<rect width="1" onclick = "x()"/>',
+    '<a href="#" style="fill:red"><set attributeName="href" to="javascript:alert(1)"/></a>',
+    '<rect style="fill:u&#114;l(https://example.com/x)"/>', '<rect fill="&#x75;rl(//example.com)"/>'])
+    expect(`${bad}: ${sceneTaken(SVG.replace('</svg>', `${bad}</svg>`))}`).toBe(`${bad}: false`)
+  expect(sceneTaken(SVG.replace('</svg>', '<text>Tom &amp; the moon, on = off</text></svg>'))).toBe(true)
+})
+
+test('an oversized theme file or scene is skipped without being read', async ($, on) => {
+  const read: string[] = []
+  const big = { ...OWN, id: 'too-big', pad: 'x'.repeat(9000) }
+  const files = {
+    [win(MINE, 'too-big.json')]: JSON.stringify(big),
+    [win(MINE, 'my-dusk.json')]: JSON.stringify(OWN),
+    [win(MINE, 'my-dusk.svg')]: `<svg>${'x'.repeat(SCENE_MAX * 3)}</svg>`,
+  }
+  world($, on, {
+    files,
+    hooks: { 'fs.read': (_: any, e: any) => { read.push(e.path); return { value: (files as Record<string, string>)[e.path] ?? '' } } },
+  })
+  await run($, 'themes')
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ key: 'use-my-dusk' })).toBeDefined()
+  expect(await ui.find({ key: 'use-too-big' })).toBeUndefined()
+  await ui.unmount()
+  expect(read).not.toContain(win(MINE, 'too-big.json'))
+  expect(read).not.toContain(win(MINE, 'my-dusk.svg'))
+})
+
+test('the old extension is left alone when its folder\'s path could be read as a command', async ($, on) => {
+  const local = win(HOME, 'AppData', 'Local'), data = win(local, 'Claude-Data', 'claude&calc&')
+  const slot = win(data, 'extensions', 'fmkadmapgofadopljbjfkapdkoienihi')
+  const { runs, toasts } = world($, on, {
+    env: { LOCALAPPDATA: local },
+    files: { [win(data, 'Local State')]: '{}', [win(slot, 'manifest.json')]: OLD },
+    hooks: {
+      'fs.list': ($: any, e: any) =>
+        ({ value: e.path === win(local, 'Claude-Data') ? [{ name: 'claude&calc&', kind: 'dir', size: 0, mtimeMs: 0 }] : [] }),
+    },
+  })
+  await run($, 'themes')
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'remove' })
+  await ui.unmount()
+  expect(runs).toEqual([])
+  expect(toasts.join(' ')).toContain('by hand')
 })

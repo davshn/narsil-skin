@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const { colorsOf, paletteOf } = await import(new URL('../../hooks/look.ts', import.meta.url).href)
+const { SCENE_MAX, sceneTaken } = await import(new URL('../../hooks/scene-rules.ts', import.meta.url).href)
 
 const arg = name => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
 const need = name => arg(name) ?? (console.error(`missing --${name}`), process.exit(1))
@@ -11,7 +12,9 @@ const theme = JSON.parse(readFileSync(need('theme'), 'utf8'))
 const scene = arg('scene') ? readFileSync(arg('scene'), 'utf8') : ''
 const hex = v => /^#[0-9a-f]{6}$/i.test(v ?? '')
 if (!hex(theme.bg) || !hex(theme.text) || !hex(theme.accent)) (console.error('bg, text and accent must be #rrggbb'), process.exit(1))
-if (scene && scene.length > 131072) (console.error(`the scene has ${scene.length} characters; the most is 131072`), process.exit(1))
+if (scene && scene.length > SCENE_MAX) (console.error(`the scene has ${scene.length} characters; the most is ${SCENE_MAX}`), process.exit(1))
+// the page this writes is opened in a browser, so a scene the mod would refuse never reaches it
+if (scene && !sceneTaken(scene)) (console.error('the mod refuses this scene: it must start with <svg and hold no script, event handler, picture, font, outside link or character reference'), process.exit(1))
 
 const p = paletteOf(theme.bg.toLowerCase(), theme.text.toLowerCase(), theme.accent.toLowerCase())
 const { problems } = colorsOf(theme.name ?? theme.id, p)

@@ -172,3 +172,26 @@ test('with Claude\'s own colors nothing reports, so the wave stays calm', async 
   expect(await sky()).toMatchObject({ tide: false })
   expect(Object.keys(files).some(p => p.startsWith(SESSIONS))).toBe(false)
 })
+
+test('a report whose name could be read as a command is neither counted nor handed to the shell', async ($, on) => {
+  const stale = mood('thinking', true, Date.now() - 60_000)
+  const { sky, runs } = sea($, on, { 'x&calc&': stale, 'a%OS%': stale, 'b c': mood('waiting') })
+  await begin($)
+  await $.turn.start(turn('t1'))
+  await end($, 't1')
+  expect(await sky()).toMatchObject({ wave: '', state: 'idle' })
+  expect(runs).toEqual([])
+})
+
+test('stale reports stay when the folder\'s own path could be read as a command', async ($, on) => {
+  const home = win('C:', 'Users', 'r&d')
+  const { runs } = world($, on, {
+    store: { current: 'narsil' },
+    env: { USERPROFILE: home },
+    files: { [win(home, '.claude', 'narsil-skin', '.state', 'sessions', 'gone.json')]: mood('idle', false, Date.now() - 60_000) },
+  })
+  await begin($)
+  await $.turn.start(turn('t1'))
+  await end($, 't1')
+  expect(runs).toEqual([])
+})

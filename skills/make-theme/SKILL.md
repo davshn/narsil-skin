@@ -79,7 +79,8 @@ Create it if it is not there. Do not change the mod's own files: the theme belon
    no restart.
 
 The mod refuses a file with a bad `id`, a missing name, or colors that are not `#rrggbb`, and an `id` that a built-in
-theme uses. It drops a scene that is not an `<svg>` or is longer than 131,072 characters. Check these before you
+theme uses, and a theme file over 8 KB. It drops a scene that is not an `<svg>`, is longer than 131,072 characters,
+or breaks a rule under [Live wallpaper scenes](#live-wallpaper-scenes); `draft.mjs` stops on such a scene. Check these before you
 write the files.
 
 ## The theme file
@@ -109,7 +110,7 @@ strict rules, and a scene that breaks one is not drawn at all:
   `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">` and fill it with
   `<rect width="100%" height="100%" .../>` layers. Pin a subject to a corner with a nested
   `<svg width="100%" height="100%" viewBox="..." preserveAspectRatio="xMaxYMin meet">`, as the moon is.
-- **Pure vector.** No `<image>`, `data:` or base64, `foreignObject`, `@font-face`, `@import`, no `url()` or `href` but
+- **Pure vector.** No `<script>` or event handler attribute, no `<image>`, `data:` or base64, `foreignObject`, `@font-face`, `@import`, no `url()` or `href` but
   a local `#id`, no backslash, no DOCTYPE, CDATA or `<?`, and no character reference but `&amp;`, `&lt;`, `&gt;`,
   `&quot;` and `&apos;`. Keep comments to plain words.
 - **Motion** is CSS in one `<style>`: `@keyframes` on classes. Keep it slow; a scene that flashes is held still. Give
