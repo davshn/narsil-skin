@@ -1,6 +1,9 @@
 import type { Theme } from '../types'
 import { PALETTES, mix, paletteOf } from './look'
+import { SCENE_MAX, sceneTaken } from './scene-rules'
 import { THUMBS } from './thumbs'
+
+export { SCENE_MAX, sceneTaken }
 
 export const THEMES: Theme[] = [
   { id: 'claude', name: 'Claude', tagline: "Claude's own colors" },
@@ -17,9 +20,6 @@ export const THEMES: Theme[] = [
     status: { idle: '☀️ Narsil', tool: '🌊 {tool}…', error: '⚔ {tool} failed', done: '✨ done' },
   },
 ]
-
-// the most characters a scene may hold, as the Backdrop's Svg takes it
-export const SCENE_MAX = 131072
 
 export const preview = (t: Theme) => {
   const bg = t.palette?.surfaces[0] ?? '#262624', text = t.palette?.text[0] ?? '#f5f4ef'
@@ -43,10 +43,6 @@ export const preview = (t: Theme) => {
 </g>
 </svg>`
 }
-
-// What the Backdrop refuses in a scene, by its documented rules: a scene holding one is not drawn at all
-const REFUSED = /<image|feImage|foreignObject|data:|base64|@import|@font-face|image-set\(|<!DOCTYPE|<!ENTITY|CDATA|<\?|\\|href\s*=\s*["'](?!#)|url\(\s*["']?(?!#)/i
-export const sceneTaken = (svg: string) => svg.length <= SCENE_MAX && /^\s*<svg[\s>]/.test(svg) && !REFUSED.test(svg)
 
 // A person's own theme: <id>.json with its page, text and accent colors; svg: its <id>.svg scene, when there is one
 export const parseUserTheme = (json: string, svg?: string): Theme | undefined => {

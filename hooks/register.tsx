@@ -6,7 +6,7 @@ import { BLOCKING, colorsOf } from './look'
 import { SCENES } from './scenes'
 import { ASK_PX, asking } from './asking'
 import { HEAD_PX, head } from './spinner'
-import { THEMES, parseUserTheme, tile } from './themes'
+import { SCENE_MAX, THEMES, parseUserTheme, tile } from './themes'
 import { TOOL_PX, faceOf, groupFaceOf, toolFace } from './tools'
 import type { ToolFace } from './tools'
 
@@ -34,6 +34,9 @@ const openPane = async ($: EngineInterface) => $.ui.open({
 const join = (base: string, ...parts: string[]) => [base, ...parts].join(base.includes('\\') ? '\\' : '/')
 const homeOf = async ($: EngineInterface) => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || undefined
 const MINE = ['.claude', 'narsil-skin']
+// Windows deletes go through cmd, which reads these characters in an unquoted argument as its own syntax: a path
+// holding one is never handed to it
+const shellSafe = (path: string) => !/[&|<>^%!"]/.test(path)
 const mineDir = async ($: EngineInterface) => {
   const home = await homeOf($)
   return home ? join(home, ...MINE) : undefined
@@ -126,6 +129,7 @@ const removeLegacy = async ($: EngineInterface) => {
   const h = await hostOf($)
   const dir = await slot($)
   if (!h || !dir) return
+  if (h.os === 'windows' && !shellSafe(dir)) return void $.ui.toast(`Could not remove the old extension. Delete it by hand in ${dir}`)
   let manifest: Manifest | undefined
   try {
     manifest = JSON.parse(String(await $.fs.read(join(dir, 'manifest.json'))))
@@ -155,6 +159,10 @@ const removeLegacy = async ($: EngineInterface) => {
 
 // ---- The person's own themes ----
 
+// the most a theme's file and its scene may weigh, in bytes, and the most themes read: the rest are left unread
+const THEME_BYTES = 8192
+const SCENE_BYTES = SCENE_MAX * 3
+const MINE_MOST = 100
 let mine: Theme[] = []
 const loadMine = async ($: EngineInterface) => {
   const dir = await mineDir($)
@@ -163,9 +171,11 @@ const loadMine = async ($: EngineInterface) => {
   const has = (name: string) => files.find(f => f.kind === 'file' && f.name === name)
   const found: Theme[] = []
   for (const f of files) {
-    if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
+    if (found.length >= MINE_MOST) break
+    if (f.kind !== 'file' || !f.name.endsWith('.json') || f.size > THEME_BYTES) continue
     const id = f.name.slice(0, -5)
-    const svg = has(`${id}.svg`) ? String(await $.fs.read(join(dir, `${id}.svg`))) : undefined
+    const scene = has(`${id}.svg`)
+    const svg = scene && scene.size <= SCENE_BYTES ? String(await $.fs.read(join(dir, `${id}.svg`))) : undefined
     const t = parseUserTheme(String(await $.fs.read(join(dir, f.name))), svg)
     if (!t || t.id !== id || THEMES.some(b => b.id === t.id)) continue
     const jpg = has(`${id}.jpg`)
@@ -273,6 +283,8 @@ type Mood = { state: State; failed: boolean }
 // Every conversation reports to .state/sessions/<id>.json and pools all of them. BEAT refreshes the report; one older
 // than LIVE is a conversation that closed or died
 const STATE = ['.state', 'sessions']
+// a report's file is named after its conversation's id: any other name is not a report, and is never read or deleted
+const REPORT = /^[A-Za-z0-9_-]+\.json$/
 const BEAT = 10_000
 const LIVE = 30_000
 
@@ -317,13 +329,13 @@ const publish = ($: EngineInterface) => {
     await $.fs.write(join(folder, own), JSON.stringify({ state: stateNow(), failed, at }))
     const moods: Mood[] = [], gone: string[] = []
     for (const f of await $.fs.list(folder)) {
-      if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
+      if (f.kind !== 'file' || !REPORT.test(f.name)) continue
       const m = await readMood($, join(folder, f.name))
       if (m && at - m.at < LIVE) moods.push(m)
       else if (m) gone.push(join(folder, f.name))
     }
-    if (gone.length) {
-      const windows = folder.includes('\\')
+    const windows = folder.includes('\\')
+    if (gone.length && (!windows || shellSafe(folder))) {
       await $.process.run(windows ? ['cmd', '/c', 'del', '/q', ...gone] : ['rm', '-f', '--', ...gone]).catch(() => {})
     }
     const now = pool(moods)

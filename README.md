@@ -173,7 +173,9 @@ else echo "Another mod shares $d. Delete only theme.js, theme.json and event.jso
 
 ## Security
 
-A theme is data only. Its colors go to the app through the theme API, and an animated wallpaper's scene (`<id>.svg`) is drawn by the app as a pure vector picture: it refuses any scene that holds a script, a picture, a font, or a link to anything outside it.
+A theme is data only. Its colors go to the app through the theme API, and an animated wallpaper's scene (`<id>.svg`) is drawn by the app as a pure vector picture. The mod and the app both refuse a scene that holds a script, an event handler, a picture, a font, or a link to anything outside it.
+
+The mod leaves unread a theme file over 8 KB, a scene over 384 KB, and any theme past the first 100. A file in `.state` whose name is not a conversation's id is never read or deleted.
 
 ## Development
 
@@ -191,6 +193,7 @@ claude plugin test .
 - `hooks/look.ts`: the themes' palettes and the colors built from them with `make-colors.js`, which comes from the plugin-authoring skill and is left as it is.
 - `hooks/scenes.ts`: the animated wallpapers, as SVG scenes.
 - `hooks/themes.ts`: the list of themes, reading your themes, and the pane's thumbnails.
+- `hooks/scene-rules.ts`: what a scene of yours must pass to be drawn; the `make-theme` script reads it too.
 - `hooks/thumbs.ts`: the animated wallpapers' thumbnails.
 - `hooks/spinner.ts`: Narsil's head in place of the thinking indicator, and its tilt.
 - `hooks/asking.ts`: Narsil's surprised face above the question card, and its wave.
